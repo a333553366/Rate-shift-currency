@@ -1,360 +1,50 @@
-{% assign fxp_cfg = shop.metafields.fx_localizer.config_v2.value %}
-{% assign fxp_on = true %}
-{% if fxp_cfg != blank and fxp_cfg.active == false %}
-  {% assign fxp_on = false %}
+tab.addEventListener("click", (e) => {
+      e.stopPropagation();
+      panel.classList.toggle("fxp-visible");
+      if (panel.classList.contains("fxp-visible")) {
+        searchEl.value = "";
+        drawList("");
+        searchEl.focus();
+      }
+    });
+
+    closeBtn.addEventListener("click", () => panel.classList.remove("fxp-visible"));
+    searchEl.addEventListener("input", () => drawList(searchEl.value));
+    panel.addEventListener("click", (e) => e.stopPropagation());
+    document.addEventListener("click", () => panel.classList.remove("fxp-visible"));
+
+    syncTabLabel();
+    drawList("");
+    root.style.display = "block";
+  }
+
+  let debounceId = null;
+  const domWatcher = new MutationObserver(() => {
+    if (busy) return;
+    clearTimeout(debounceId);
+    debounceId = setTimeout(refreshPrices, 150);
+  });
+
+  async function boot() {
+    rateTable = await fetchRateTable();
+    mountDock();
+    refreshPrices();
+    domWatcher.observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();
+</script>
 {% endif %}
 
-{% if fxp_on %}
-<style>
-  #fxp-dock-root {
-    position: fixed;
-    z-index: 40;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  }
-  #fxp-dock-root.fxp-side-right { right: 0; }
-  #fxp-dock-root.fxp-side-left { left: 0; }
-
-  #fxp-dock-tab {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 13px;
-    border: none;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-    transition: opacity 0.2s ease, padding 0.2s ease;
-  }
-  #fxp-dock-root.fxp-side-right #fxp-dock-tab {
-    border-radius: 8px 0 0 8px;
-  }
-  #fxp-dock-root.fxp-side-left #fxp-dock-tab {
-    border-radius: 0 8px 8px 0;
-  }
-  #fxp-dock-tab:hover { opacity: 0.92; }
-
-  #fxp-panel {
-    display: none;
-    position: fixed;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 240px;
-    max-height: 360px;
-    background: #ffffff;
-    color: #0f172a;
-    border: 1px solid rgba(15, 23, 42, 0.12);
-    border-radius: 12px;
-    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);
-    overflow: hidden;
-    flex-direction: column;
-    z-index: 41;
-  }
-  #fxp-dock-root.fxp-side-right #fxp-panel { right: 12px; }
-  #fxp-dock-root.fxp-side-left #fxp-panel { left: 12px; }
-  #fxp-panel.fxp-visible { display: flex; }
-
-  .fxp-panel-head {
-    padding: 10px 12px;
-    border-bottom: 1px solid #e2e8f0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .fxp-close-btn {
-    border: none;
-    background: transparent;
-    font-size: 16px;
-    cursor: pointer;
-    color: #64748b;
-    line-height: 1;
-  }
-  .fxp-search-box {
-    padding: 8px 10px;
-    border-bottom: 1px solid #f1f5f9;
-  }
-  .fxp-search-input {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 6px 8px;
-    font-size: 12px;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    outline: none;
-  }
-  .fxp-list {
-    overflow-y: auto;
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .fxp-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    width: 100%;
-    padding: 8px 10px;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: #0f172a;
-    font-size: 13px;
-    cursor: pointer;
-    text-align: left;
-  }
-  .fxp-row:hover { background: #f1f5f9; }
-  .fxp-row.fxp-selected {
-    background: #e2e8f0;
-    font-weight: 700;
-  }
-  .fxp-cart-banner {
-    margin: 8px 0;
-    padding: 8px 10px;
-    font-size: 12px;
-    color: #334155;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    text-align: center;
-  }
-</style>
-
-<div id="fxp-dock-root" class="fxp-side-right" style="display:none; top:55%;">
-  <button id="fxp-dock-tab" type="button" aria-label="Change currency"></button>
-  <div id="fxp-panel" role="dialog" aria-label="Currency selector">
-    <div class="fxp-panel-head">
-      <span>Select Currency</span>
-      <button type="button" class="fxp-close-btn" id="fxp-close-btn">&times;</button>
-    </div>
-    <div class="fxp-search-box">
-      <input type="text" id="fxp-search" class="fxp-search-input" placeholder="Filter currency..." />
-    </div>
-    <div class="fxp-list" id="fxp-list"></div>
-  </div>
-</div>
-
-<script>
-(function () {
-  const STORE_BASE = {{ shop.currency | json }};
-  const SAVED_CFG = {{ fxp_cfg | json }};
-  const CFG = Object.assign({
-    active: true,
-    allowedList: ["USD", "EUR", "GBP", "CAD", "AUD", "JPY"],
-    localeAutoMatch: true,
-    markupPercent: 0,
-    priceStrategy: "exact",
-    dockSide: "right",
-    dockOffsetTop: 55,
-    accentColor: "#0f172a",
-    labelColor: "#f8fafc",
-    hoverOrigTooltip: true,
-    checkoutBannerEnabled: true,
-    checkoutBannerCopy: "Orders are billed in {base} at checkout."
-  }, SAVED_CFG || {});
-
-  if (!CFG.active) return;
-  if (!CFG.allowedList.includes(STORE_BASE)) {
-    CFG.allowedList.unshift(STORE_BASE);
-  }
-
-  const SYMBOLS = {
-    USD: { s: "$", d: 2, n: "US Dollar" },
-    EUR: { s: "€", d: 2, n: "Euro" },
-    GBP: { s: "£", d: 2, n: "British Pound" },
-    CAD: { s: "CA$", d: 2, n: "Canadian Dollar" },
-    AUD: { s: "A$", d: 2, n: "Australian Dollar" },
-    JPY: { s: "¥", d: 0, n: "Japanese Yen" },
-    CHF: { s: "CHF ", d: 2, n: "Swiss Franc" },
-    SEK: { s: "kr ", d: 2, n: "Swedish Krona" },
-    SGD: { s: "S$", d: 2, n: "Singapore Dollar" },
-    HKD: { s: "HK$", d: 2, n: "Hong Kong Dollar" },
-    NZD: { s: "NZ$", d: 2, n: "New Zealand Dollar" },
-    MXN: { s: "MX$", d: 2, n: "Mexican Peso" }
-  };
-
-  // 零外部请求：基于浏览器时区推断访客常用货币
-  function detectCurrencyByLocale() {
-    if (!CFG.localeAutoMatch) return STORE_BASE;
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-      if (tz.startsWith("Europe/London")) return "GBP";
-      if (tz.startsWith("Europe/Zurich")) return "CHF";
-      if (tz.startsWith("Europe/Stockholm")) return "SEK";
-      if (tz.startsWith("Europe/")) return "EUR";
-      if (tz.startsWith("Australia/")) return "AUD";
-      if (tz.startsWith("Pacific/Auckland")) return "NZD";
-      if (tz.startsWith("Asia/Tokyo")) return "JPY";
-      if (tz.startsWith("Asia/Singapore")) return "SGD";
-      if (tz.startsWith("Asia/Hong_Kong")) return "HKD";
-      if (tz.startsWith("America/Toronto") || tz.startsWith("America/Vancouver")) return "CAD";
-      if (tz.startsWith("America/Mexico")) return "MXN";
-      if (tz.startsWith("America/")) return "USD";
-    } catch (e) {}
-    return STORE_BASE;
-  }
-
-  let currentCode = localStorage.getItem("fxp_user_ccy");
-  if (!currentCode) {
-    const guessed = detectCurrencyByLocale();
-    currentCode = CFG.allowedList.includes(guessed) ? guessed : STORE_BASE;
-  }
-  if (!CFG.allowedList.includes(currentCode)) currentCode = STORE_BASE;
-
-  let rateTable = null;
-  let busy = false;
-
-  const TARGET_SELECTORS = [
-    ".price-item",
-    ".money",
-    ".totals__total-value",
-    ".cart-item__final-price",
-    ".cart-item__old-price",
-    "[data-product-price]",
-    "[data-compare-price]",
-    "product-price .price"
-  ].join(",");
-
-  async function fetchRateTable() {
-    const storageKey = "fxp_ecb_rates_" + STORE_BASE;
-    try {
-      const cached = JSON.parse(localStorage.getItem(storageKey) || "null");
-      if (cached && Date.now() - cached.at < 8 * 3600 * 1000 && cached.map) {
-        return cached.map;
-      }
-    } catch (e) {}
-
-    try {
-      const res = await fetch("https://api.frankfurter.app/latest?from=" + encodeURIComponent(STORE_BASE));
-      if (!res.ok) return null;
-      const json = await res.json();
-      if (json && json.rates) {
-        const map = Object.assign({}, json.rates, { [STORE_BASE]: 1 });
-        localStorage.setItem(storageKey, JSON.stringify({ at: Date.now(), map }));
-        return map;
-      }
-    } catch (e) {
-      console.warn("[FXDock] Exchange rate unavailable:", e);
-    }
-    return null;
-  }
-
-  function formatConverted(baseVal, code) {
-    const meta = SYMBOLS[code] || { s: code + " ", d: 2 };
-    const rate = code === STORE_BASE ? 1 : (rateTable[code] || 1);
-    const buffer = 1 + (Number(CFG.markupPercent) || 0) / 100;
-    let out = baseVal * rate * buffer;
-
-    if (meta.d === 0) {
-      out = Math.round(out);
-    } else if (code !== STORE_BASE) {
-      if (CFG.priceStrategy === "dot99") out = Math.floor(out) + 0.99;
-      else if (CFG.priceStrategy === "dot90") out = Math.floor(out) + 0.9;
-      else if (CFG.priceStrategy === "nearest_int") out = Math.round(out);
-    }
-
-    return meta.s + out.toLocaleString(undefined, {
-      minimumFractionDigits: meta.d,
-      maximumFractionDigits: meta.d
-    });
-  }
-
-  function refreshPrices() {
-    if (!rateTable || busy) return;
-    busy = true;
-
-    const elements = document.querySelectorAll(TARGET_SELECTORS);
-    elements.forEach((node) => {
-      if (node.children.length > 0 && node.querySelector(TARGET_SELECTORS)) return;
-
-      if (!node.dataset.fxpRaw) {
-        const text = node.textContent.trim();
-        const found = text.match(/[\d,.]+/);
-        if (!found) return;
-        const parsed = parseFloat(found[0].replace(/,/g, ""));
-        if (isNaN(parsed)) return;
-        node.dataset.fxpRaw = text;
-        node.dataset.fxpVal = String(parsed);
-      }
-
-      const origNum = parseFloat(node.dataset.fxpVal);
-      if (isNaN(origNum)) return;
-
-      if (currentCode === STORE_BASE) {
-        node.textContent = node.dataset.fxpRaw;
-        node.removeAttribute("title");
-      } else {
-        node.textContent = formatConverted(origNum, currentCode);
-        if (CFG.hoverOrigTooltip) {
-          node.setAttribute("title", "Original: " + node.dataset.fxpRaw + " (" + STORE_BASE + ")");
-        }
-      }
-    });
-
-    renderCartBanner();
-    busy = false;
-  }
-
-  function renderCartBanner() {
-    document.querySelectorAll(".fxp-cart-banner").forEach((el) => el.remove());
-    if (!CFG.checkoutBannerEnabled || currentCode === STORE_BASE) return;
-
-    const footers = document.querySelectorAll(".cart-drawer__footer, .cart__footer");
-    const text = (CFG.checkoutBannerCopy || "").replace("{base}", STORE_BASE);
-    footers.forEach((f) => {
-      const box = document.createElement("div");
-      box.className = "fxp-cart-banner";
-      box.textContent = text;
-      f.prepend(box);
-    });
-  }
-
-  function mountDock() {
-    const root = document.getElementById("fxp-dock-root");
-    const tab = document.getElementById("fxp-dock-tab");
-    const panel = document.getElementById("fxp-panel");
-    const listEl = document.getElementById("fxp-list");
-    const searchEl = document.getElementById("fxp-search");
-    const closeBtn = document.getElementById("fxp-close-btn");
-    if (!root || !tab || !panel || !listEl) return;
-
-    root.className = CFG.dockSide === "left" ? "fxp-side-left" : "fxp-side-right";
-    root.style.top = (CFG.dockOffsetTop || 55) + "%";
-    tab.style.backgroundColor = CFG.accentColor;
-    tab.style.color = CFG.labelColor;
-
-    function syncTabLabel() {
-      const meta = SYMBOLS[currentCode] || { s: "" };
-      tab.textContent = currentCode + " " + meta.s.trim();
-    }
-
-    function drawList(filterText) {
-      const q = (filterText || "").trim().toLowerCase();
-      listEl.innerHTML = "";
-      CFG.allowedList.forEach((code) => {
-        const meta = SYMBOLS[code] || { s: "", n: code };
-        if (q && !code.toLowerCase().includes(q) && !meta.n.toLowerCase().includes(q)) {
-          return;
-        }
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "fxp-row" + (code === currentCode ? " fxp-selected" : "");
-        btn.innerHTML = "<span>" + code + " · " + meta.n + "</span><span>" + meta.s.trim() + "</span>";
-        btn.addEventListener("click", () => {
-          currentCode = code;
-          localStorage.setItem("fxp_user_ccy", code);
-          panel.classList.remove("fxp-visible");
-          syncTabLabel();
-          drawList(searchEl.value);
-          refreshPrices();
-        });
-        listEl.appendChild(btn);
-      });
-    }
-
-    tab.addEventListener("click", (e) => {
-      e.stopPropagation();
-      panel.classList.
+{% schema %}
+{
+  "name": "LocalPrice FX Dock",
+  "target": "body",
+  "settings": []
+}
+{% endschema %}
