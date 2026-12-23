@@ -228,7 +228,9 @@
     } catch (e) {}
 
     try {
-      const res = await fetch("https://api.frankfurter.app/latest?from=" + encodeURIComponent(STORE_BASE));
+      const res = await fetch(
+        "https://api.frankfurter.dev/v1/latest?base=" + encodeURIComponent(STORE_BASE)
+      );
       if (!res.ok) return null;
       const json = await res.json();
       if (json && json.rates) {
@@ -250,7 +252,7 @@
 
     if (meta.d === 0) {
       out = Math.round(out);
-    } else if (code !== STORE_BASE) {
+    } else if (code !== STORE_BASE && out > 0) {
       if (CFG.priceStrategy === "dot99") out = Math.floor(out) + 0.99;
       else if (CFG.priceStrategy === "dot90") out = Math.floor(out) + 0.9;
       else if (CFG.priceStrategy === "nearest_int") out = Math.round(out);

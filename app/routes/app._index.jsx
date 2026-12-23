@@ -44,10 +44,10 @@ const INITIAL_CONFIG = {
   active: true,
   allowedList: ["USD", "EUR", "GBP", "CAD", "AUD", "JPY"],
   localeAutoMatch: true,
-  markupPercent: 0, // 0 ~ 5% 汇率缓冲加点
+  markupPercent: 0,
   priceStrategy: "exact", // exact | dot99 | dot90 | nearest_int
   dockSide: "right", // right | left
-  dockOffsetTop: 55, // 距离顶部百分比 20 ~ 80
+  dockOffsetTop: 55,
   accentColor: "#0f172a",
   labelColor: "#f8fafc",
   hoverOrigTooltip: true,
@@ -103,11 +103,11 @@ export const loader = async ({ request }) => {
     currency: item.priceRangeV2?.minVariantPrice?.currencyCode || storeCurrency,
   }));
 
-  // 欧洲央行数据源（Frankfurter）
+  // 欧洲央行数据源（Frankfurter v1）
   let fxRates = { [storeCurrency]: 1 };
   try {
     const fxRes = await fetch(
-      `https://api.frankfurter.app/latest?from=${encodeURIComponent(storeCurrency)}`
+      `https://api.frankfurter.dev/v1/latest?base=${encodeURIComponent(storeCurrency)}`
     );
     if (fxRes.ok) {
       const fxData = await fxRes.json();
@@ -191,12 +191,14 @@ function computeConvertedPrice(baseAmount, baseCode, targetCode, rates, cfg) {
 
   if (info.decimals === 0) {
     value = Math.round(value);
-  } else if (cfg.priceStrategy === "dot99") {
-    value = Math.floor(value) + 0.99;
-  } else if (cfg.priceStrategy === "dot90") {
-    value = Math.floor(value) + 0.9;
-  } else if (cfg.priceStrategy === "nearest_int") {
-    value = Math.round(value);
+  } else if (value > 0) {
+    if (cfg.priceStrategy === "dot99") {
+      value = Math.floor(value) + 0.99;
+    } else if (cfg.priceStrategy === "dot90") {
+      value = Math.floor(value) + 0.9;
+    } else if (cfg.priceStrategy === "nearest_int") {
+      value = Math.round(value);
+    }
   }
 
   return `${info.symbol}${value.toFixed(info.decimals)}`;
@@ -285,7 +287,7 @@ export default function FxLocalizerDashboard() {
                     <Text as="h2" variant="headingMd">
                       Pricing &amp; Detection Engine
                     </Text>
-                    <Badge tone={cfg.active ? "success" : "subdued"}>
+                    <Badge tone={cfg.active ? "success" : undefined}>
                       {cfg.active ? "Live" : "Disabled"}
                     </Badge>
                   </InlineStack>
